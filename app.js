@@ -3,11 +3,29 @@ import tasks from './mock.js';
 
 const PORT = 3000;
 const app = express();
+app.use(express.json());
 //첫번쨰 인자로 path, 두번쨰 인자로 콜백함수 전달,
 // get 요청을 하면 콜백함수 실행 -> localhost:3000 들어가면 나옴
 app.get('/', (req, res) => {
   //
   res.send('Hello Express');
+});
+
+app.post('/tasks', (req, res) => {
+  const data = req.body;
+  const ids = tasks.map((task) => task.id); // [1, 2, 3, 4, 5]
+  const nextId = Math.max(...ids) + 1;
+  const now = new Date();
+  const newTask = {
+    id: nextId,
+    ...data,
+    createdAt: now,
+    updatedAt: now,
+    isComplete: false,
+  };
+  tasks.push(newTask);
+
+  res.status(201).send(newTask);
 });
 
 app.get('/tasks', (req, res) => {
@@ -24,6 +42,41 @@ app.get('/tasks', (req, res) => {
     newTasks = newTasks.slice(0, count);
   }
   res.send(newTasks);
+});
+
+app.get('/tasks/:id', (req, res) => {
+  const id = Number(req.params.id);
+  const task = tasks.find((task) => task.id === id);
+  if (task) {
+    res.send(task);
+  } else {
+    res.status(404).send({ message: 'Cannot find given id' });
+  }
+});
+
+app.patch('/tasks/:id', (req, res) => {
+  const id = Number(req.params.id);
+  const task = tasks.find((task) => task.id === id);
+  if (task) {
+    Object.keys(req.body).forEach((key) => {
+      task[key] = req.body[key];
+    });
+    task.updatedAt = new Date();
+    res.send(task);
+  } else {
+    res.status(404).send({ message: 'Cannot find given id' });
+  }
+});
+
+app.delete('/tasks/:id', (req, res) => {
+  const id = Number(req.params.id);
+  const taskIdx = tasks.findIndex((task) => task.id === id);
+  if (taskIdx !== -1) {
+    const [deletedTask] = tasks.splice(taskIdx, 1);
+    res.send(deletedTask);
+  } else {
+    res.status(404).send({ message: 'Cannot find given id.' });
+  }
 });
 
 // 실제 서버가 외부로부터 요청을 받기 위한 대기 상태 -> 준비되면 콘솔로그출력

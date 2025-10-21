@@ -1,52 +1,40 @@
 import express from 'express';
-import tasks from './mock.js';
+import mongoose from 'mongoose';
+import cors from 'cors';
+import { DATABASE_URL, PORT } from './constants.js';
+import Task from './task.js';
 
-const PORT = 3000;
 const app = express();
-app.use(express.json());
-//첫번쨰 인자로 path, 두번쨰 인자로 콜백함수 전달,
-// get 요청을 하면 콜백함수 실행 -> localhost:3000 들어가면 나옴
-app.get('/', (req, res) => {
-  //
-  res.send('Hello Express');
-});
 
-app.post('/tasks', (req, res) => {
+app.use(cors()); // 모든 Origin 대해 허용
+app.use(express.json());
+
+await mongoose.connect(DATABASE_URL);
+
+app.post('/tasks', async (req, res) => {
   const data = req.body;
-  const ids = tasks.map((task) => task.id); // [1, 2, 3, 4, 5]
-  const nextId = Math.max(...ids) + 1;
-  const now = new Date();
-  const newTask = {
-    id: nextId,
-    ...data,
-    createdAt: now,
-    updatedAt: now,
-    isComplete: false,
-  };
-  tasks.push(newTask);
+  const newTask = await Task.create(data);
 
   res.status(201).send(newTask);
 });
 
-app.get('/tasks', (req, res) => {
+app.get('/tasks', async (req, res) => {
   /** 쿼리 파라미터
    *  - sort: 'oldest'인 경우 오래된 태스크 기준, 나머지 경우 새로운 태스크 기준
    *  - count: 태스크 개수
    */
   const sort = req.query.sort;
-  const count = Number(req.query.count);
-  const compareFn = sort === 'oldest' ? (a, b) => a.createdAt - b.createdAt : (a, b) => b.createdAt - a.createdAt;
-  let newTasks = tasks.sort(compareFn);
+  const count = Number(req.query.count) || 0;
 
-  if (count) {
-    newTasks = newTasks.slice(0, count);
-  }
-  res.send(newTasks);
+  const sortOption = sort === 'oldest' ? ['createdAt', 'asc'] : ['createdAt,', 'desc'];
+  const tasks = await Task.find().limit(count).sort([sortOption]);
+
+  res.send(tasks);
 });
 
-app.get('/tasks/:id', (req, res) => {
-  const id = Number(req.params.id);
-  const task = tasks.find((task) => task.id === id);
+app.get('/tasks/:id', async (req, res) => {
+  const id = req.params.id;
+  const task = await Task.findById(id);
   if (task) {
     res.send(task);
   } else {
@@ -54,32 +42,32 @@ app.get('/tasks/:id', (req, res) => {
   }
 });
 
-app.patch('/tasks/:id', (req, res) => {
-  const id = Number(req.params.id);
-  const task = tasks.find((task) => task.id === id);
+app.patch('/tasks/:id', async (req, res) => {
+  const task = await Task.findById(req.params.id);
   if (task) {
-    Object.keys(req.body).forEach((key) => {
-      task[key] = req.body[key];
+    const { body } = req;
+    Object.keys(body).forEach((key) => {
+      task[key] = body[key];
     });
-    task.updatedAt = new Date();
+    await task.save(); //해당 task저장해야만 반영이 됨
     res.send(task);
   } else {
-    res.status(404).send({ message: 'Cannot find given id' });
+    res.status(404).send({ massage: 'Cannot find given id ' });
   }
 });
 
-app.delete('/tasks/:id', (req, res) => {
-  const id = Number(req.params.id);
-  const taskIdx = tasks.findIndex((task) => task.id === id);
-  if (taskIdx !== -1) {
-    const [deletedTask] = tasks.splice(taskIdx, 1);
-    res.send(deletedTask);
+app.delete('/tasks/:id', async (req, res) => {
+  const id = req.params.id;
+  const task = await Task.findByIdAndDelete(id);
+  if (task) {
+    res.sendStatus(200);
   } else {
     res.status(404).send({ message: 'Cannot find given id.' });
   }
 });
 
 // 실제 서버가 외부로부터 요청을 받기 위한 대기 상태 -> 준비되면 콘솔로그출력
+// 이게 있어야 서버에 띄울 수 있다.
 app.listen(PORT, (err) => {
   console.log(`Server Started on ${PORT}`);
   console.log(err);
